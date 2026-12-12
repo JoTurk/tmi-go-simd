@@ -2,6 +2,8 @@
 
 A Twitch IRC client built to benchmark Go 1.27's experimental SIMD support.
 
+**SIMD is opt-in.** The parser uses scalar code unless you build with `GOEXPERIMENT=simd`.
+
 The parser is a Go port of [tmi-rs](https://github.com/jprochazk/tmi-rs) 0.10.0 (commit [`0e01172`](https://github.com/jprochazk/tmi-rs/commit/0e011728b04a208634fbe102c02c8644220caea7)) with a shared input buffer and other optimizations.
 
 Thanks to [ByteZ1337](https://github.com/ByteZ1337) for some of the optimization ideas.
