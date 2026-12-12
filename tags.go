@@ -35,6 +35,9 @@ func scanTags(raw []byte, buf *tagOffsets) int {
 	if len(raw) == 0 || len(raw) > math.MaxUint16 {
 		return 0
 	}
+	if n := scanSIMD(raw, buf); n != 0 {
+		return n
+	}
 
 	start, n := 0, 0
 	for pair := range bytes.SplitSeq(raw, []byte(";")) {

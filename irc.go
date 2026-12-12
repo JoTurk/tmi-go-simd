@@ -143,8 +143,12 @@ func validCommand(command []byte) bool {
 
 // Tags iterates over the tags in wire order. Keys and escaped values borrow the message.
 func (m IRCMessage) Tags() iter.Seq2[[]byte, []byte] {
+	raw := m.tags
 	return func(yield func([]byte, []byte) bool) {
-		for tag := range bytes.SplitSeq(m.tags, []byte(";")) {
+		if yieldSIMDTags(raw, yield) {
+			return
+		}
+		for tag := range bytes.SplitSeq(raw, []byte(";")) {
 			key, value, _ := bytes.Cut(tag, []byte("="))
 			if len(key) > 0 && !yield(key, value) {
 				return
