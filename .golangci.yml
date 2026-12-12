@@ -1,0 +1,82 @@
+# Adapted from Pion's linter configuration:
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - asciicheck
+    - bidichk
+    - bodyclose
+    - decorder
+    - dogsled
+    - dupl
+    - durationcheck
+    - errchkjson
+    - errname
+    - errorlint
+    - exhaustive
+    - forbidigo
+    - forcetypeassert
+    - gocritic
+    - godot
+    - gomoddirectives
+    - goprintffuncname
+    - gosec
+    - grouper
+    - importas
+    - makezero
+    - misspell
+    - modernize
+    - nakedret
+    - nestif
+    - nilerr
+    - nilnil
+    - noctx
+    - predeclared
+    - revive
+    - tagliatelle
+    - thelper
+    - unconvert
+    - unparam
+    - wastedassign
+    - whitespace
+  settings:
+    exhaustive:
+      default-signifies-exhaustive: true
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: '^fmt\.Print(f|ln)?$'
+        - pattern: '^log\.(Panic|Fatal|Print)(f|ln)?$'
+        - pattern: '^os\.Exit$'
+        - pattern: '^(panic|print|println)$'
+    govet:
+      enable:
+        - shadow
+    misspell:
+      locale: US
+    revive:
+      rules:
+        - name: use-any
+        - name: package-comments
+    staticcheck:
+      checks:
+        - all
+        - -QF1003
+        - -QF1008
+  exclusions:
+    rules:
+      # Go examples print their expected output.
+      - path: '_test\.go$'
+        source: 'fmt\.Print(f|ln)?\('
+        linters: [forbidigo]
+      # Some parser tests assert the concrete type of a decoded event.
+      - path: '_test\.go$'
+        linters: [forcetypeassert]
+
+formatters:
+  enable:
+    - gci
+    - gofmt
+    - gofumpt
+    - goimports
