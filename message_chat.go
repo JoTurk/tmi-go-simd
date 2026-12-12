@@ -1,44 +1,45 @@
 package tmi
 
 func parsePrivmsg(m IRCMessage, body []byte) *Privmsg {
+	tags := indexTags(m.tags)
 	text, action := messageText(body)
 	msg := &Privmsg{
 		IRCMessage:     m,
-		ID:             tagString(m, "id"),
-		ChannelID:      tagString(m, "room-id"),
-		MsgID:          tagString(m, "msg-id"),
-		Sender:         messageUser(m),
+		ID:             tags.string("id"),
+		ChannelID:      tags.string("room-id"),
+		MsgID:          tags.string("msg-id"),
+		Sender:         tags.user(m.Prefix.Nick),
 		Text:           text,
 		IsAction:       action,
-		Badges:         messageBadges(m),
-		Color:          tagString(m, "color"),
-		Emotes:         tagString(m, "emotes"),
-		Bits:           tagUint(m, "bits"),
-		CustomRewardID: tagString(m, "custom-reward-id"),
-		Timestamp:      messageTime(m),
+		Badges:         tags.badges(),
+		Color:          tags.string("color"),
+		Emotes:         tags.string("emotes"),
+		Bits:           tags.uint("bits"),
+		CustomRewardID: tags.string("custom-reward-id"),
+		Timestamp:      tags.timestamp(),
 	}
-	if id := tagString(m, "reply-parent-msg-id"); id != "" {
+	if id := tags.string("reply-parent-msg-id"); id != "" {
 		msg.ReplyTo = &Reply{
 			MessageID: id,
 			Sender: User{
-				ID:          tagString(m, "reply-parent-user-id"),
-				Login:       tagString(m, "reply-parent-user-login"),
-				DisplayName: tagString(m, "reply-parent-display-name"),
+				ID:          tags.string("reply-parent-user-id"),
+				Login:       tags.string("reply-parent-user-login"),
+				DisplayName: tags.string("reply-parent-display-name"),
 			},
-			Text:              tagString(m, "reply-parent-msg-body"),
-			ThreadParentID:    tagString(m, "reply-thread-parent-msg-id"),
-			ThreadParentLogin: tagString(m, "reply-thread-parent-user-login"),
+			Text:              tags.string("reply-parent-msg-body"),
+			ThreadParentID:    tags.string("reply-thread-parent-msg-id"),
+			ThreadParentLogin: tags.string("reply-thread-parent-user-login"),
 		}
 	}
-	if _, ok := m.Tag("pinned-chat-paid-amount"); ok {
-		exponent := tagInt(m, "pinned-chat-paid-exponent")
+	if _, ok := tags.get("pinned-chat-paid-amount"); ok {
+		exponent := tags.int("pinned-chat-paid-exponent")
 		if exponent != nil {
 			msg.PinnedChat = &PinnedChat{
-				Amount:          tagUint(m, "pinned-chat-paid-amount"),
-				Currency:        tagString(m, "pinned-chat-paid-currency"),
+				Amount:          tags.uint("pinned-chat-paid-amount"),
+				Currency:        tags.string("pinned-chat-paid-currency"),
 				Exponent:        *exponent,
-				Level:           tagString(m, "pinned-chat-paid-level"),
-				IsSystemMessage: tagString(m, "pinned-chat-paid-is-system-message") == "1",
+				Level:           tags.string("pinned-chat-paid-level"),
+				IsSystemMessage: tags.string("pinned-chat-paid-is-system-message") == "1",
 			}
 		}
 	}

@@ -156,12 +156,7 @@ func (m IRCMessage) Tags() iter.Seq2[[]byte, []byte] {
 // Tag looks up a tag by its wire name and returns its escaped value.
 // The boolean distinguishes a missing tag from one with an empty value.
 func (m IRCMessage) Tag(key string) ([]byte, bool) {
-	for name, value := range m.Tags() {
-		if string(name) == key {
-			return value, true
-		}
-	}
-	return nil, false
+	return lookupTag(m.tags, key)
 }
 
 // Clone copies the raw line and returns a message backed by that copy.

@@ -2,7 +2,6 @@ package tmi
 
 import (
 	"fmt"
-	"strconv"
 	"strings"
 )
 
@@ -16,7 +15,8 @@ func (BitsBadgeTier) userNoticeEvent()    {}
 func (Announcement) userNoticeEvent()     {}
 
 func parseUserNotice(m IRCMessage) (Message, error) {
-	id := tagString(m, "msg-id")
+	tags := indexTags(m.tags)
+	id := tags.string("msg-id")
 	if id == "" {
 		return nil, fmt.Errorf("%w: USERNOTICE requires a msg-id tag", ErrInvalidMessage)
 	}
@@ -24,17 +24,16 @@ func parseUserNotice(m IRCMessage) (Message, error) {
 	notice := &UserNotice{
 		IRCMessage:    m,
 		EventID:       id,
-		Event:         noticeEvent(m, id),
-		ID:            tagString(m, "id"),
-		ChannelID:     tagString(m, "room-id"),
-		SystemMessage: tagString(m, "system-msg"),
-		Badges:        messageBadges(m),
-		Color:         tagString(m, "color"),
-		Emotes:        tagString(m, "emotes"),
-		Timestamp:     messageTime(m),
+		Event:         noticeEvent(&tags, id),
+		ID:            tags.string("id"),
+		ChannelID:     tags.string("room-id"),
+		SystemMessage: tags.string("system-msg"),
+		Badges:        tags.badges(),
+		Color:         tags.string("color"),
+		Emotes:        tags.string("emotes"),
+		Timestamp:     tags.timestamp(),
 	}
-	sender := messageUser(m)
-	// Twitch's anonymous gift events id
+	sender := tags.user(m.Prefix.Nick)
 	const anonymousGifter = "274598607"
 	if sender != (User{}) && sender.ID != anonymousGifter && !strings.HasPrefix(id, "anon") {
 		notice.Sender = &sender
@@ -42,52 +41,52 @@ func parseUserNotice(m IRCMessage) (Message, error) {
 	return notice, nil
 }
 
-func noticeEvent(m IRCMessage, id string) UserNoticeEvent {
+func noticeEvent(tags *tagIndex, id string) UserNoticeEvent {
 	switch id {
 	case "sub", "resub":
 		return Subscription{
 			Resub:            id == "resub",
-			CumulativeMonths: tagUint(m, "msg-param-cumulative-months"),
-			StreakMonths:     tagUint(m, "msg-param-streak-months"),
-			Plan:             tagString(m, "msg-param-sub-plan"),
-			PlanName:         tagString(m, "msg-param-sub-plan-name"),
+			CumulativeMonths: tags.uint("msg-param-cumulative-months"),
+			StreakMonths:     tags.uint("msg-param-streak-months"),
+			Plan:             tags.string("msg-param-sub-plan"),
+			PlanName:         tags.string("msg-param-sub-plan-name"),
 		}
 	case "raid":
 		return Raid{
-			ViewerCount:     tagUint(m, "msg-param-viewerCount"),
-			ProfileImageURL: tagString(m, "msg-param-profileImageURL"),
+			ViewerCount:     tags.uint("msg-param-viewerCount"),
+			ProfileImageURL: tags.string("msg-param-profileImageURL"),
 		}
 	case "subgift", "anonsubgift":
 		return SubscriptionGift{
 			Recipient: User{
-				ID:          tagString(m, "msg-param-recipient-id"),
-				Login:       tagString(m, "msg-param-recipient-user-name"),
-				DisplayName: tagString(m, "msg-param-recipient-display-name"),
+				ID:          tags.string("msg-param-recipient-id"),
+				Login:       tags.string("msg-param-recipient-user-name"),
+				DisplayName: tags.string("msg-param-recipient-display-name"),
 			},
-			CumulativeMonths: tagUint(m, "msg-param-months"),
-			GiftMonths:       tagUint(m, "msg-param-gift-months"),
-			Plan:             tagString(m, "msg-param-sub-plan"),
-			PlanName:         tagString(m, "msg-param-sub-plan-name"),
+			CumulativeMonths: tags.uint("msg-param-months"),
+			GiftMonths:       tags.uint("msg-param-gift-months"),
+			Plan:             tags.string("msg-param-sub-plan"),
+			PlanName:         tags.string("msg-param-sub-plan-name"),
 		}
 	case "submysterygift", "anonsubmysterygift":
 		return CommunityGift{
-			Count:       tagUint(m, "msg-param-mass-gift-count"),
-			SenderTotal: tagUint(m, "msg-param-sender-count"),
-			Plan:        tagString(m, "msg-param-sub-plan"),
+			Count:       tags.uint("msg-param-mass-gift-count"),
+			SenderTotal: tags.uint("msg-param-sender-count"),
+			Plan:        tags.string("msg-param-sub-plan"),
 		}
 	case "giftpaidupgrade", "anongiftpaidupgrade":
 		return GiftPaidUpgrade{
-			GifterLogin:    tagString(m, "msg-param-sender-login"),
-			GifterName:     tagString(m, "msg-param-sender-name"),
-			PromotionName:  tagString(m, "msg-param-promo-name"),
-			PromotionGifts: tagUint(m, "msg-param-promo-gift-total"),
+			GifterLogin:    tags.string("msg-param-sender-login"),
+			GifterName:     tags.string("msg-param-sender-name"),
+			PromotionName:  tags.string("msg-param-promo-name"),
+			PromotionGifts: tags.uint("msg-param-promo-gift-total"),
 		}
 	case "ritual":
-		return Ritual{Name: tagString(m, "msg-param-ritual-name")}
+		return Ritual{Name: tags.string("msg-param-ritual-name")}
 	case "bitsbadgetier":
-		return BitsBadgeTier{Tier: tagUint(m, "msg-param-threshold")}
+		return BitsBadgeTier{Tier: tags.uint("msg-param-threshold")}
 	case "announcement":
-		color := tagString(m, "msg-param-color")
+		color := tags.string("msg-param-color")
 		if color == "" {
 			color = "PRIMARY"
 		}
@@ -95,13 +94,4 @@ func noticeEvent(m IRCMessage, id string) UserNoticeEvent {
 	default:
 		return nil
 	}
-}
-
-func tagUint(m IRCMessage, key string) uint64 {
-	value, _ := m.Tag(key)
-	n, err := strconv.ParseUint(string(value), 10, 64)
-	if err != nil {
-		return 0
-	}
-	return n
 }

@@ -66,7 +66,8 @@ func (m IRCMessage) Decode() (Message, error) {
 		if m.Text == nil {
 			return nil, fmt.Errorf("%w: NOTICE requires message text", ErrInvalidMessage)
 		}
-		return &Notice{IRCMessage: m, MsgID: tagString(m, "msg-id")}, nil
+		id, _ := m.Tag("msg-id")
+		return &Notice{IRCMessage: m, MsgID: UnescapeTag(id)}, nil
 	case "RECONNECT":
 		return &Reconnect{IRCMessage: m}, nil
 	case "WHISPER":
@@ -74,15 +75,16 @@ func (m IRCMessage) Decode() (Message, error) {
 		if !ok || len(target) == 0 || target[0] == ':' || m.Text == nil || len(m.Prefix.Nick) == 0 {
 			return nil, fmt.Errorf("%w: WHISPER requires a sender, recipient, and text", ErrInvalidMessage)
 		}
+		tags := indexTags(m.tags)
 		return &Whisper{
 			IRCMessage: m,
 			Recipient:  string(target),
-			Sender:     messageUser(m),
-			Badges:     messageBadges(m),
-			Color:      tagString(m, "color"),
-			Emotes:     tagString(m, "emotes"),
-			ID:         tagString(m, "message-id"),
-			ThreadID:   tagString(m, "thread-id"),
+			Sender:     tags.user(m.Prefix.Nick),
+			Badges:     tags.badges(),
+			Color:      tags.string("color"),
+			Emotes:     tags.string("emotes"),
+			ID:         tags.string("message-id"),
+			ThreadID:   tags.string("thread-id"),
 		}, nil
 	case "CLEARCHAT":
 		return parseClearChat(m)
@@ -90,34 +92,37 @@ func (m IRCMessage) Decode() (Message, error) {
 		if m.Text == nil {
 			return nil, fmt.Errorf("%w: CLEARMSG requires message text", ErrInvalidMessage)
 		}
+		tags := indexTags(m.tags)
 		text, action := messageText(m.Text)
 		return &ClearMsg{
 			IRCMessage:      m,
-			ChannelID:       tagString(m, "room-id"),
-			SenderLogin:     tagString(m, "login"),
-			TargetMessageID: tagString(m, "target-msg-id"),
+			ChannelID:       tags.string("room-id"),
+			SenderLogin:     tags.string("login"),
+			TargetMessageID: tags.string("target-msg-id"),
 			Text:            text,
 			IsAction:        action,
-			Timestamp:       messageTime(m),
+			Timestamp:       tags.timestamp(),
 		}, nil
 	case "ROOMSTATE":
+		tags := indexTags(m.tags)
 		return &RoomState{
 			IRCMessage:    m,
-			ChannelID:     tagString(m, "room-id"),
-			EmoteOnly:     tagBool(m, "emote-only"),
-			SubsOnly:      tagBool(m, "subs-only"),
-			UniqueChat:    tagBool(m, "r9k"),
-			FollowersOnly: tagInt(m, "followers-only"),
-			Slow:          tagSeconds(m, "slow"),
+			ChannelID:     tags.string("room-id"),
+			EmoteOnly:     tags.bool("emote-only"),
+			SubsOnly:      tags.bool("subs-only"),
+			UniqueChat:    tags.bool("r9k"),
+			FollowersOnly: tags.int("followers-only"),
+			Slow:          tags.seconds("slow"),
 		}, nil
 	case "USERSTATE", "GLOBALUSERSTATE":
+		tags := indexTags(m.tags)
 		info := UserState{
 			IRCMessage: m,
-			User:       messageUser(m),
-			Badges:     messageBadges(m),
-			Color:      tagString(m, "color"),
+			User:       tags.user(m.Prefix.Nick),
+			Badges:     tags.badges(),
+			Color:      tags.string("color"),
 		}
-		if sets := tagString(m, "emote-sets"); sets != "" {
+		if sets := tags.string("emote-sets"); sets != "" {
 			info.EmoteSets = strings.Split(sets, ",")
 		}
 		if m.Command == "USERSTATE" {
@@ -136,18 +141,19 @@ const (
 )
 
 func parseClearChat(m IRCMessage) (Message, error) {
+	tags := indexTags(m.tags)
 	event := &ClearChat{
 		IRCMessage:  m,
-		ChannelID:   tagString(m, "room-id"),
-		TargetID:    tagString(m, "target-user-id"),
+		ChannelID:   tags.string("room-id"),
+		TargetID:    tags.string("target-user-id"),
 		TargetLogin: string(m.Text),
-		Timestamp:   messageTime(m),
+		Timestamp:   tags.timestamp(),
 	}
 	if event.TargetLogin != "" {
 		event.Action = BanUser
 	}
-	if _, ok := m.Tag("ban-duration"); ok {
-		duration := tagSeconds(m, "ban-duration")
+	if _, ok := tags.get("ban-duration"); ok {
+		duration := tags.seconds("ban-duration")
 		if duration == nil || event.TargetLogin == "" {
 			return nil, fmt.Errorf("%w: invalid CLEARCHAT timeout", ErrInvalidMessage)
 		}
@@ -157,13 +163,22 @@ func parseClearChat(m IRCMessage) (Message, error) {
 	return event, nil
 }
 
-func tagString(m IRCMessage, key string) string {
-	value, _ := m.Tag(key)
+func (tags *tagIndex) string(key string) string {
+	value, _ := tags.get(key)
 	return UnescapeTag(value)
 }
 
-func tagInt(m IRCMessage, key string) *int {
-	raw, ok := m.Tag(key)
+func (tags *tagIndex) uint(key string) uint64 {
+	value, _ := tags.get(key)
+	n, err := strconv.ParseUint(string(value), 10, 64)
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+func (tags *tagIndex) int(key string) *int {
+	raw, ok := tags.get(key)
 	if !ok {
 		return nil
 	}
@@ -175,8 +190,8 @@ func tagInt(m IRCMessage, key string) *int {
 	return &value
 }
 
-func tagBool(m IRCMessage, key string) *bool {
-	raw, _ := m.Tag(key)
+func (tags *tagIndex) bool(key string) *bool {
+	raw, _ := tags.get(key)
 	if len(raw) != 1 || (raw[0] != '0' && raw[0] != '1') {
 		return nil
 	}
@@ -184,8 +199,8 @@ func tagBool(m IRCMessage, key string) *bool {
 	return &value
 }
 
-func tagSeconds(m IRCMessage, key string) *time.Duration {
-	n := tagInt(m, key)
+func (tags *tagIndex) seconds(key string) *time.Duration {
+	n := tags.int(key)
 	if n == nil || *n < 0 {
 		return nil
 	}
@@ -193,16 +208,16 @@ func tagSeconds(m IRCMessage, key string) *time.Duration {
 	return &value
 }
 
-func messageUser(m IRCMessage) User {
-	login := tagString(m, "login")
+func (tags *tagIndex) user(nick []byte) User {
+	login := tags.string("login")
 	if login == "" {
-		login = string(m.Prefix.Nick)
+		login = string(nick)
 	}
-	return User{ID: tagString(m, "user-id"), Login: login, DisplayName: tagString(m, "display-name")}
+	return User{ID: tags.string("user-id"), Login: login, DisplayName: tags.string("display-name")}
 }
 
-func messageTime(m IRCMessage) time.Time {
-	raw, _ := m.Tag("tmi-sent-ts")
+func (tags *tagIndex) timestamp() time.Time {
+	raw, _ := tags.get("tmi-sent-ts")
 	ms, err := strconv.ParseInt(string(raw), 10, 64)
 	if err != nil {
 		return time.Time{}
@@ -210,12 +225,12 @@ func messageTime(m IRCMessage) time.Time {
 	return time.UnixMilli(ms).UTC()
 }
 
-func messageBadges(m IRCMessage) []Badge {
-	raw, _ := m.Tag("badges")
+func (tags *tagIndex) badges() []Badge {
+	raw, _ := tags.get("badges")
 	if len(raw) == 0 {
 		return nil
 	}
-	extra, _ := m.Tag("badge-info")
+	extra, _ := tags.get("badge-info")
 	var badges []Badge
 	for pair := range bytes.SplitSeq(raw, []byte(",")) {
 		name, version, ok := bytes.Cut(pair, []byte("/"))
