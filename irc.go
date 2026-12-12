@@ -14,35 +14,48 @@ var ErrInvalidMessage = errors.New("tmi: invalid IRC message")
 
 // ParseIRCMessage parses a single Twitch IRC line, optionally terminated by LF or CRLF.
 // The message borrows line. It remains valid until line is modified.
-func ParseIRCMessage(line []byte) (IRCMessage, error) {
-	if before, ok := bytes.CutSuffix(line, []byte("\n")); ok {
-		line = bytes.TrimSuffix(before, []byte("\r"))
+func ParseIRCMessage(line []byte) (msg IRCMessage, err error) {
+	if n := len(line); n > 0 && line[n-1] == '\n' {
+		if n > 1 && line[n-2] == '\r' {
+			n--
+		}
+		line = line[:n-1]
 	}
-	if bytes.ContainsAny(line, "\r\n\x00") {
+	start := checkLine(line)
+	if start < 0 {
 		return IRCMessage{}, ErrInvalidMessage
 	}
 	line = slices.Clip(line)
-	msg := IRCMessage{Raw: line}
+	msg.Raw = line
 	if len(line) > 0 && line[0] == '@' {
-		msg.tags, line = cutWord(line[1:])
-		if len(msg.tags) == 0 {
+		if start < 3 {
 			return IRCMessage{}, ErrInvalidMessage
+		}
+		msg.tags, line = line[1:start-1:start-1], line[start:]
+		for len(line) > 0 && line[0] == ' ' {
+			line = line[1:]
 		}
 	}
 	if len(line) > 0 && line[0] == ':' {
+		if parseChannelMessage(line, &msg) {
+			return msg, nil
+		}
 		var prefix []byte
 		prefix, line = cutWord(line[1:])
 		if len(prefix) == 0 {
 			return IRCMessage{}, ErrInvalidMessage
 		}
-		msg.Prefix = parsePrefix(prefix)
+		parsePrefix(prefix, &msg.Prefix)
 	}
 
 	command, params := cutWord(line)
-	if !validCommand(command) {
-		return IRCMessage{}, ErrInvalidMessage
+	msg.Command = commonCommand(command)
+	if msg.Command == "" {
+		if !validCommand(command) {
+			return IRCMessage{}, ErrInvalidMessage
+		}
+		msg.Command = string(command)
 	}
-	msg.Command = string(command)
 	if len(params) > 0 && params[0] == '#' {
 		msg.Channel, params = cutWord(params)
 	}
@@ -70,8 +83,47 @@ func ParseIRCMessage(line []byte) (IRCMessage, error) {
 }
 
 func cutWord(line []byte) (word, rest []byte) {
-	word, rest, _ = bytes.Cut(line, []byte(" "))
-	return slices.Clip(word), bytes.TrimLeft(rest, " ")
+	i := bytes.IndexByte(line, ' ')
+	if i < 0 {
+		return slices.Clip(line), nil
+	}
+	j := i + 1
+	for j < len(line) && line[j] == ' ' {
+		j++
+	}
+	return line[:i:i], line[j:]
+}
+
+func parsePrefix(prefix []byte, dest *Prefix) {
+	at := bytes.IndexByte(prefix, '@')
+	if at < 0 {
+		dest.Host = prefix
+		return
+	}
+	dest.Host = prefix[at+1:]
+	bang := bytes.IndexByte(prefix[:at], '!')
+	if bang < 0 {
+		dest.Nick = prefix[:at]
+		return
+	}
+	dest.Nick = prefix[:bang]
+	dest.User = prefix[bang+1 : at]
+}
+
+func commonCommand(command []byte) string {
+	switch string(command) {
+	case "PRIVMSG":
+		return "PRIVMSG"
+	case "NOTICE":
+		return "NOTICE"
+	case "CLEARCHAT":
+		return "CLEARCHAT"
+	case "CLEARMSG":
+		return "CLEARMSG"
+	case "USERNOTICE":
+		return "USERNOTICE"
+	}
+	return ""
 }
 
 func validCommand(command []byte) bool {
@@ -87,15 +139,6 @@ func validCommand(command []byte) bool {
 		}
 	}
 	return true
-}
-
-func parsePrefix(prefix []byte) Prefix {
-	sender, host, ok := bytes.Cut(prefix, []byte("@"))
-	if !ok {
-		return Prefix{Host: prefix}
-	}
-	nick, user, _ := bytes.Cut(sender, []byte("!"))
-	return Prefix{Nick: nick, User: user, Host: host}
 }
 
 // Tags iterates over the tags in wire order. Keys and escaped values borrow the message.
@@ -155,4 +198,16 @@ func UnescapeTag(value []byte) string {
 		out.WriteRune(r)
 	}
 	return out.String()
+}
+
+// Return the offset after the first space, 0 if absent, or -1 for invalid input.
+func checkScalar(line []byte) int {
+	if containsInvalidByte(line) {
+		return -1
+	}
+	return bytes.IndexByte(line, ' ') + 1
+}
+
+func containsInvalidByte(line []byte) bool {
+	return bytes.IndexByte(line, 0) >= 0 || bytes.IndexByte(line, '\r') >= 0 || bytes.IndexByte(line, '\n') >= 0
 }
