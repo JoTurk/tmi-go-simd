@@ -9,3 +9,10 @@ inputs:
         follows: nixpkgs
     overlays:
       - default
+  rust-overlay:
+    url: github:oxalica/rust-overlay
+    inputs:
+      nixpkgs:
+        follows: nixpkgs
+    overlays:
+      - default

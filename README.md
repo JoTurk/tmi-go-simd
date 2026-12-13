@@ -22,13 +22,12 @@ Median time across 150 samples to parse [1,000 Twitch IRC messages](https://gith
 
 ### Run the benchmarks
 
-Run [`scripts/bench.sh`](scripts/bench.sh) from the repo root with Go 1.27.5 and Git. It caches the pinned tmi-rs corpus. Comparisons also require Rust, Cargo and `jq`.
+Run `devenv shell bench` from the repo root.
 
 ```sh
-./scripts/bench.sh avx512    # Go vs tmi-rs
-./scripts/bench.sh avx2      # Go vs tmi-rs
-./scripts/bench.sh native    # Go with automatic CPU selection
-./scripts/bench.sh portable  # Go with portable SIMD
-./scripts/bench.sh scalar    # Go without SIMD
+devenv shell bench avx512    # Go vs tmi-rs (requires AVX-512 VBMI2)
+devenv shell bench avx2      # Go vs tmi-rs
+devenv shell bench native    # Go with automatic CPU selection
+devenv shell bench portable  # Go with portable SIMD
+devenv shell bench scalar    # Go without SIMD
 ```
-

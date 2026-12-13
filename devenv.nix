@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
 {
   packages = [
@@ -12,4 +12,13 @@
   enterTest = "go test -count=1 ./...";
 
   scripts.lint.exec = "golangci-lint run ./...";
+
+  scripts.bench = {
+    exec = ./scripts/bench.sh;
+    packages = [
+      pkgs.gitMinimal
+      pkgs.jq
+      pkgs.rust-bin.stable."1.100.0".minimal
+    ] ++ lib.optional pkgs.stdenv.hostPlatform.isLinux pkgs.util-linux;
+  };
 }

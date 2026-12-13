@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd "$(dirname "$0")/.."
+cd "${DEVENV_ROOT:-$(dirname "$0")/..}"
 
 mode=${1:-native}
 rev=b28221c81204eef665da374ef8fd277ffd85e466
@@ -25,7 +25,7 @@ case "$mode" in
         fi
         command -v jq >/dev/null || { echo "Install jq to compare results." >&2; exit 1; }
         ;;
-    *) echo "Usage: $0 [native|scalar|portable|avx2|avx512]" >&2; exit 1 ;;
+    *) echo "Usage: bench [native|scalar|portable|avx2|avx512]" >&2; exit 1 ;;
 esac
 
 src="${XDG_CACHE_HOME:-$HOME/.cache}/tmi-go-simd/$rev"
