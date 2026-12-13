@@ -14,4 +14,4 @@ jobs:
       contents: write
     uses: pion/.goassets/.github/workflows/release.reusable.yml@749670b9ee2b1db7ee3ff1fc220ba2234f2cab75
     with:
-      go-version: "1.27"
+      go-version: "1.27.5"
